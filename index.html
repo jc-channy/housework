@@ -10920,6 +10920,14 @@ table.days td{padding:5px 6px;border-bottom:1px solid #f4f4f4}
 .sh-dt{display:block;font-size:8px;color:#555;font-weight:400;margin-top:2px}
 .sh-add{color:#166534}.sh-ded{color:#991b1b}
 .sh-net{background:#f5f5f5;font-size:11px;font-weight:700}
+.sh-col{white-space:normal;vertical-align:top;padding:5px 8px}
+.sh-total{font-size:11px;font-weight:700;display:block;margin-bottom:3px;letter-spacing:.2px}
+.sh-sub{font-size:8.5px;color:#444;font-weight:400;line-height:1.55;padding-left:2px;white-space:normal}
+.sh-sub .sh-sub-id{color:#888;font-size:7.5px}
+.sh-sub .sh-sub-amt{float:right;font-weight:600;color:#333}
+.sh-sub.sh-sub-add .sh-sub-amt{color:#166534}
+.sh-sub.sh-sub-ded .sh-sub-amt{color:#991b1b}
+.sh-empty{color:#aaa;font-size:11px;font-weight:600}
 .sh-sig{border-bottom:1px solid #aaa;height:20px;margin-top:4px}
 .sig-stmt{font-size:13px;color:#222;line-height:1.7;margin-bottom:6px}
 .sig-stmt-id{font-size:12px;color:#333;line-height:1.6;margin-bottom:20px}
@@ -11041,15 +11049,48 @@ table.days td{padding:5px 6px;border-bottom:1px solid #f4f4f4}
     <span class="slip-h-title">${periodLabel} 薪資條 · SLIP GAJI</span>
     <span class="slip-h-sub">週期 Periode：${fmtD(p.cycleStart)} ～ ${fmtD(p.cycleEnd)}&nbsp;&nbsp;·&nbsp;&nbsp;發薪日 Tanggal Gaji：${payDayLabel}</span>
   </div>
+  ${(()=>{
+    // 固定 5 欄薪資條：員工 | 底薪 | 加項 | 扣項 | 實領
+    const addLines = [];
+    let addTotal = 0;
+    if (p.overtimeDays > 0) {
+      const dStr = overtimeDates.length ? `（${overtimeDates.join('、')}）` : '';
+      addLines.push({ name: `假日加班 ${p.overtimeDays}日${dStr}`, nameId: `Lembur ${p.overtimeDays} hari`, amount: p.overtimePay });
+      addTotal += p.overtimePay;
+    }
+    activeAdjs.filter(a=>a.type==='add').forEach(a=>{
+      addLines.push({ name: a.name + (a.source==='recurring'?'（每月固定）':''), nameId: '', amount: a.amount });
+      addTotal += a.amount;
+    });
+    const dedLines = [];
+    let dedTotal = 0;
+    if (p.leavePay > 0) {
+      const dStr = leaveDates.length ? `（${leaveDates.join('、')}）` : '';
+      dedLines.push({ name: `請假扣款 ${p.leaveDays}日${dStr}`, nameId: `Potongan cuti ${p.leaveDays} hari`, amount: p.leavePay });
+      dedTotal += p.leavePay;
+    }
+    activeAdjs.filter(a=>a.type==='deduct').forEach(a=>{
+      dedLines.push({ name: a.name + (a.source==='recurring'?'（每月固定）':''), nameId: '', amount: a.amount });
+      dedTotal += a.amount;
+    });
+    const renderSubs = (lines, sign, cls) => lines.map(l=>`
+      <div class="sh-sub ${cls}">├ ${l.name}${l.nameId?` <span class="sh-sub-id">${l.nameId}</span>`:''}<span class="sh-sub-amt">${sign}${l.amount.toLocaleString()}</span></div>
+    `).join('');
+    return `
   <table class="sh-tbl">
+    <colgroup>
+      <col style="width:13%">
+      <col style="width:14%">
+      <col style="width:30%">
+      <col style="width:30%">
+      <col style="width:13%">
+    </colgroup>
     <thead>
       <tr>
         <th class="sh-th">員工<span class="sh-tid">Karyawan</span></th>
         <th class="sh-th">底薪<span class="sh-tid">Gaji Pokok</span></th>
-        ${p.overtimeDays > 0 ? `<th class="sh-th">假日加班 ${p.overtimeDays}日<span class="sh-tid">Lembur ${p.overtimeDays} hari</span></th>` : ''}
-        ${activeAdjs.filter(a=>a.type==='add').map(a=>`<th class="sh-th">${a.name}<span class="sh-tid">${a.source==='recurring'?'每月固定':''}</span></th>`).join('')}
-        ${p.leavePay > 0 ? `<th class="sh-th">請假扣款 ${p.leaveDays}日<span class="sh-tid">Potongan cuti ${p.leaveDays} hari</span></th>` : ''}
-        ${activeAdjs.filter(a=>a.type==='deduct').map(a=>`<th class="sh-th">${a.name}<span class="sh-tid">${a.source==='recurring'?'每月固定':''}</span></th>`).join('')}
+        <th class="sh-th">加項<span class="sh-tid">Penerimaan</span></th>
+        <th class="sh-th">扣項<span class="sh-tid">Pemotongan</span></th>
         <th class="sh-th">本期實領<span class="sh-tid">Gaji Bersih</span></th>
       </tr>
     </thead>
@@ -11057,14 +11098,21 @@ table.days td{padding:5px 6px;border-bottom:1px solid #f4f4f4}
       <tr>
         <td class="sh-td">${formalName || helperName}</td>
         <td class="sh-td">NT$ ${p.baseSalary.toLocaleString()}</td>
-        ${p.overtimeDays > 0 ? `<td class="sh-td sh-add">+NT$ ${p.overtimePay.toLocaleString()}<span class="sh-dt">${overtimeDates.join('、')}</span></td>` : ''}
-        ${activeAdjs.filter(a=>a.type==='add').map(a=>`<td class="sh-td sh-add">+NT$ ${a.amount.toLocaleString()}</td>`).join('')}
-        ${p.leavePay > 0 ? `<td class="sh-td sh-ded">−NT$ ${p.leavePay.toLocaleString()}<span class="sh-dt">${leaveDates.join('、')}</span></td>` : ''}
-        ${activeAdjs.filter(a=>a.type==='deduct').map(a=>`<td class="sh-td sh-ded">−NT$ ${a.amount.toLocaleString()}</td>`).join('')}
+        <td class="sh-td sh-col">
+          ${addTotal > 0
+            ? `<span class="sh-total sh-add">+NT$ ${addTotal.toLocaleString()}</span>${renderSubs(addLines, '+', 'sh-sub-add')}`
+            : `<span class="sh-empty">—</span>`}
+        </td>
+        <td class="sh-td sh-col">
+          ${dedTotal > 0
+            ? `<span class="sh-total sh-ded">−NT$ ${dedTotal.toLocaleString()}</span>${renderSubs(dedLines, '-', 'sh-sub-ded')}`
+            : `<span class="sh-empty">—</span>`}
+        </td>
         <td class="sh-td sh-net">NT$ ${p.netSalary.toLocaleString()}</td>
       </tr>
     </tbody>
-  </table>
+  </table>`;
+  })()}
 </div>
 </div>`;
 
